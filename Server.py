@@ -6,6 +6,8 @@ from file_read_backwards import FileReadBackwards # needed to read the file back
 import queue # needed for threading queues
 from time import sleep # needed to add delays and prevent response mixing
 
+
+
 # ▄▄▄▄▄▄                        ▄      ▀
 # █      ▄   ▄  ▄ ▄▄    ▄▄▄   ▄▄█▄▄  ▄▄▄     ▄▄▄   ▄ ▄▄    ▄▄▄
 # █▄▄▄▄▄ █   █  █▀  █  █▀  ▀    █      █    █▀ ▀█  █▀  █  █   ▀
@@ -82,13 +84,14 @@ def handle_request(conn, address):
                 )
             case "MESSAGE": # case for the send message function
                 # pass the message and chat name to the function
-                conn.sendall(send_message(
-                    data["data"]["message"],
-                    data["header"]["chat_name"],
-                    data["header"]["id_token"],
-                    notification_unpause
-                ))
-                notification_unpause.set()
+            #    conn.sendall(send_message(
+            #        data["data"]["message"],
+            #        data["header"]["chat_name"],
+            #        data["header"]["id_token"],
+            #        notification_unpause
+            #    ))
+            #    notification_unpause.set()
+                pass
             case "UPDATEHISTORY":
                 conn.sendall(receive_message(
                     data["data"]["latest_index"],
@@ -239,6 +242,7 @@ def chat_update_notification(chat_name, id_token):
             print("["+id_token+" HANDLER]:Failed to put notification in queue.")
             pass
     print("["+id_token+" HANDLER]:Chat update thread closing...")
+
 
 def receive_message(latest_index, chat_name, id_token):
     # check for errors

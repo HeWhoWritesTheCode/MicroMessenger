@@ -12,9 +12,10 @@ from time import sleep
 HOST = "127.0.0.1"
 PORT = 65432
 # id_token for this Client program
-id_token = "Test_User_Absent"
+id_token = "Test_User_1"
 run_listener = threading.Event()
-
+# to stop the listener at the end and close the socket
+stop_listener = threading.Event()
 
 
 # ▄▄▄▄▄▄                        ▄      ▀
@@ -41,8 +42,8 @@ def send_request(data):
     run_listener.clear()
     # wait so that the listener has stopped
     sleep(0.1)
-    # set socket back to blocking
-    sock.settimeout(None)
+    # set socket back to 10 seconds
+    sock.settimeout(10)
     # send the specified data as UTF-8 binary to the server
     sock.sendall(data.encode())
     # try and receive data (if any)
@@ -146,7 +147,7 @@ def update_chat(chat_name):
                 # convert the dict_key to an int
                 latest_index = int(list(latest_index)[0])
     except:
-        sg.popup("")
+        sg.popup("Error: chat is invalid")
         return None
 
     request = { # request JSON dict
@@ -180,6 +181,8 @@ def update_chat(chat_name):
         # get all the messages from the data object
         messages = response["data"]
         sg.Print("Messages extracted.", do_not_reroute_stdout=True)
+
+        msg_stack = [] # stack for reversal
         # write to the chat history file
         with open(f"./Message_Histories/{chat_name}.jsonl", "a") as chat_file:
             sg.Print("History file opened.", do_not_reroute_stdout=True)
@@ -189,14 +192,24 @@ def update_chat(chat_name):
                 # construct the json object to append
                 message = json.dumps({index:payload})
                 sg.Print("Message formatted.", do_not_reroute_stdout=True)
-                chat_file.write("\n" + message)
-                sg.Print("Written " + message + " to file.", do_not_reroute_stdout=True)
+                msg_stack.append(message) # add messages to the stack
+                sg.Print("Written " + message + " to stack.", do_not_reroute_stdout=True)
+            # iterate through stack and write messages to file
+            for i in range(len(msg_stack)):
+                # get the message payload array from the stack
+                stack_message = msg_stack.pop()
+                chat_file.write("\n" + stack_message)
+
         update_chat_gui(latest_index, chat_name)
 
-
+# the function for the thread that will continuously listen for new notifications from the server
 def notification_listener():
     print("Listener running...")
     while True:
+        # end the listener when the program ends
+        if stop_listener.is_set():
+            print("Listener broken off.")
+            break
         # wait until flag says that the listener can run
         run_listener.wait()
         # set a timeout to force polling of the flag
@@ -211,8 +224,9 @@ def notification_listener():
             print("Triggering update chat function")
             # use the notificaiton to update the chat
             update_chat(chat_name)
-        except TimeoutError:
+        except:
             pass
+    sock.close()
 
 
 def update_chat_gui(latest_index, chat_name):
@@ -368,6 +382,9 @@ main_layout = [[sg.Column(frames,expand_x=True,expand_y=True)]] # main layout
 
 # create a socket using IPv4 and TCP
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+# allow the socket to bind to a waiting address
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+sock.settimeout(10)
 # bind socket to loopback for testing
 sock.bind(("127.0.0.2",65432))
 # connect to the server (localhost currently for development)
@@ -407,7 +424,7 @@ update_chat_gui(0,"Test_Group")
 
 # make sure the chat starts up-to-date
 # in future, this will be will be for all groups
-update_chat("Not_A_Group")
+update_chat("Test_Group")
 
 # loop to keep the window open as long as the program is running
 while True:
@@ -431,8 +448,10 @@ while True:
 
     elif event.startswith("-SEND_MESSAGE"): # send a message
         # use values dict to get message and send the message
-        send_message(values["-TEST_GROUP_INPUT-"],"Not_A_Group")
+        send_message(values["-TEST_GROUP_INPUT-"],"Test_Group")
 
 # close the window as the program ends
 window.close()
+# stop the listener and close the socket there
+stop_listener.set()
 sock.close()
