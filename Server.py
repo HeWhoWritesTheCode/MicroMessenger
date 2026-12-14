@@ -84,14 +84,13 @@ def handle_request(conn, address):
                 )
             case "MESSAGE": # case for the send message function
                 # pass the message and chat name to the function
-            #    conn.sendall(send_message(
-            #        data["data"]["message"],
-            #        data["header"]["chat_name"],
-            #        data["header"]["id_token"],
-            #        notification_unpause
-            #    ))
-            #    notification_unpause.set()
-                pass
+                conn.sendall(send_message(
+                    data["data"]["message"],
+                    data["header"]["chat_name"],
+                    data["header"]["id_token"],
+                    notification_unpause
+                ))
+                notification_unpause.set()
             case "UPDATEHISTORY":
                 conn.sendall(receive_message(
                     data["data"]["latest_index"],

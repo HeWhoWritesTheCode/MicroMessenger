@@ -3,6 +3,7 @@ import json # needed to convert dicts to json form
             # (this is useful since it can convert variables to their values in the json string)
 import PySimpleGUI as sg # needed for the GUI; abbreviated for ease of use
 import threading # for listening for server notifications
+from PySimpleGUI.PySimpleGUI import pin
 from file_read_backwards import FileReadBackwards # needed to read the file backwards
 from time import sleep
 'ASCII comment titles generated with https://patorjk.com/software/taag/#p=display&f=Mono+9&t=Functions&x=none&v=4&h=4&w=80&we=false using font "Mono 9"'
@@ -16,6 +17,18 @@ id_token = "Test_User_1"
 run_listener = threading.Event()
 # to stop the listener at the end and close the socket
 stop_listener = threading.Event()
+font_size = 3
+
+
+# create/access the settings file in current directory
+settings = sg.UserSettings(filename="settings.json", path=".")
+
+# if the file + setting do not yet exist, create them with default
+if settings["font_size"] == None:
+    settings["font_size"] = 3
+else:
+    font_size = settings["font_size"]
+
 
 
 # ▄▄▄▄▄▄                        ▄      ▀
@@ -98,6 +111,25 @@ def validate_input(input_text, input_type):
                 return False # return false to whatever called for validation
             else:
                 return True # return true to whatever called for validation
+        case "font_input": # case for font size inputs
+            try: # try and convert to an int to see if it's possible
+                size = int(input_text)
+            except ValueError: # failure = not an int value
+                sg.popup(
+                    "Invalid Font Size Input - Font size must be an integer value",
+                    title="Font Input Invalid",
+                    font=(None,font_size)
+                )
+                return False
+            if size > 100 or size < 1: # value limits
+                sg.popup(
+                    "Invalid Font Size Input - Font size must be a value between 1 and 100",
+                    title="Font Input Invalid",
+                    font=(None,font_size)
+                )
+                return False
+            else:
+                return True
         case _ : pass # if input_type is wrong, just give up
 
 
@@ -202,6 +234,7 @@ def update_chat(chat_name):
 
         update_chat_gui(latest_index, chat_name)
 
+
 # the function for the thread that will continuously listen for new notifications from the server
 def notification_listener():
     print("Listener running...")
@@ -263,6 +296,11 @@ def update_chat_gui(latest_index, chat_name):
             window[f"-OUT_{chat_name}-"].update(text + "\n", append=True)
             sg.Print("Message output!", do_not_reroute_stdout=True)
 
+# Shift + Enter to add newline
+def input_newline(event):
+    event.widget.insert("insert", "\n") # insert the new line
+    return "break"   # stop the <Return> handler so Shift+Enter doesn't submit
+
 
 
 # ▄                                    ▄
@@ -284,10 +322,30 @@ dc_column_left = [
 
 # direct chat right column, for reading and sending messages
 dc_column_right = [
-    [sg.Text("Test Username",expand_x=True,font=(None,40))], # title
+    [sg.Text("Test Username",expand_x=True,font=(None,40)),# title
+        sg.Text("Font size:", font=(None,20)), # font size heading
+        sg.Multiline(key="-FONT_INPUT_DC-", size=(10,1), no_scrollbar=True,default_text=str(font_size)), # font input box
+        sg.Button("Submit", key="-SUBMIT_FONT_DC-")], # font submit button
     [sg.HorizontalSeparator()], # horizontal line
-    [sg.Multiline(wrap_lines=True,expand_x=True,expand_y=True, disabled=True, write_only=True)], # chat output area - text wrapping enabled
-    [sg.Multiline(wrap_lines=True,expand_x=True,size=(None,3)),sg.Button("Send",key="-SEND_MESSAGE2-",font=(None,20))] # input box
+    [sg.Multiline(key="-OUT_Test_Direct-",wrap_lines=True,expand_x=True,expand_y=True, disabled=True, write_only=True,font=(None,font_size))], # chat output area - text wrapping enabled
+    [
+        sg.Column( # constraint for input
+            [[sg.Multiline( # input box
+                key="-DIRECT_CHAT_INPUT-",
+                wrap_lines=True,
+                expand_x=True,
+                expand_y=True,
+                # allow Enter key to trigger event
+                enter_submits=True,
+                font=(None, font_size),
+            )]],
+            key="-DC_INPUT_WRAP-",
+            expand_x=True,
+            expand_y=False,
+            pad=(0, 0),
+        ),
+        sg.Button("Send",key="-SEND_MESSAGE2-",font=(None,20),bind_return_key=True)# input box
+    ]
 ]
 
 
@@ -319,10 +377,45 @@ gc_column_left = [
 
 # group chat right column, for reading and sending messages
 gc_column_right = [
-    [sg.Text("Test Group Chat Name",expand_x=True,font=(None,40))], # title
+    [sg.Text("Test Group Chat Name",expand_x=True,font=(None,40)), #title
+        sg.Text("Font size:", font=(None,20)), # font size heading
+        sg.Multiline(key="-FONT_INPUT_GC-", size=(10,1), no_scrollbar=True,default_text=str(font_size)), # font input box
+        sg.Button("Submit", key="-SUBMIT_FONT_GC-")], # font submit button
     [sg.HorizontalSeparator()], # horizontal line
-    [sg.Multiline(key="-OUT_Test_Group-", wrap_lines=True,expand_x=True,expand_y=True, disabled=True, write_only=True)], # chat output area - text wrapping enabled
-    [sg.Multiline(key="-TEST_GROUP_INPUT-",wrap_lines=True,expand_x=True,size=(None,3)),sg.Button("Send",key="-SEND_MESSAGE1-",font=(None,20))] # input box
+    [
+        sg.Multiline( # chat output area - text wrapping enabled
+            key="-OUT_Test_Group-",
+            wrap_lines=True,
+            expand_x=True,
+            expand_y=True,
+            disabled=True,
+            write_only=True,
+            font=(None,font_size)
+        ),
+    ],
+    [
+        sg.Column( # constraint for input
+                [[sg.Multiline( # input box
+                    key="-TEST_GROUP_INPUT-",
+                    wrap_lines=True,
+                    expand_x=True,
+                    expand_y=True,
+                    # allow Enter key to trigger event
+                    enter_submits=True,
+                    font=(None, font_size),
+                )]],
+                key="-GC_INPUT_WRAP-",
+                expand_x=True,
+                expand_y=False,
+                pad=(0, 0),
+            ),
+        sg.Button( # send button
+            "Send",
+            key="-SEND_MESSAGE1-",
+            font=(None,20),
+            bind_return_key=True
+        )
+    ]
 ]
 
 
@@ -396,7 +489,6 @@ notification_listener_thread.start()
 # set flag allowing the listener to run
 run_listener.set()
 
-
 # create the window
 window = sg.Window(
     "Direct Chats", # title of the window
@@ -418,6 +510,18 @@ column_left, column_right = window["-GC_LEFT-"].widget, window["-GC_RIGHT-"].wid
 # use the repack function to pack the left column properly before the right
 repack(column_left,{'fill':'y', 'expand':0, 'before':column_right})
 
+#bind Shift + Enter to add newline
+window["-DIRECT_CHAT_INPUT-"].Widget.bind("<Shift-Return>", input_newline)
+window["-TEST_GROUP_INPUT-"].Widget.bind("<Shift-Return>", input_newline)
+
+# disable expansion of space for input boxes
+wrapper = window["-GC_INPUT_WRAP-"].Widget
+wrapper.pack_propagate(False)
+wrapper.configure(height=50)
+wrapper = window["-DC_INPUT_WRAP-"].Widget
+wrapper.pack_propagate(False)
+wrapper.configure(height=50)
+
 # output all messages for the test group
 # in future, this will be will be for all groups
 update_chat_gui(0,"Test_Group")
@@ -426,12 +530,21 @@ update_chat_gui(0,"Test_Group")
 # in future, this will be will be for all groups
 update_chat("Test_Group")
 
-# loop to keep the window open as long as the program is running
+# loop to keep the window open as long as the program is running (main loop)
 while True:
+
+    # update output boxes to use new value of font_size
+    window["-OUT_Test_Group-"].update(font=(None,font_size))
+    window["-OUT_Test_Direct-"].update(font=(None,font_size))
+    window["-FONT_INPUT_DC-"].update(value=str(font_size))
+    window["-FONT_INPUT_GC-"].update(value=str(font_size))
+    window["-DIRECT_CHAT_INPUT-"].update(font=(None,font_size))
+    window["-TEST_GROUP_INPUT-"].update(font=(None,font_size))
 
     # check the window for any 'events' and assign them to variables
     # continuous reading keeps the window open
     event, values = window.Read()
+    sg.Print(font_size)
 
     # block to do things based on events
     if event == sg.WIN_CLOSED:
@@ -447,8 +560,24 @@ while True:
         window["-GC_FRAME-"].update(visible=False) # hide the gc frame
 
     elif event.startswith("-SEND_MESSAGE"): # send a message
+        # clear the input boxes
+        window["-DIRECT_CHAT_INPUT-"].update(value="")
+        window["-TEST_GROUP_INPUT-"].update(value="")
+
         # use values dict to get message and send the message
         send_message(values["-TEST_GROUP_INPUT-"],"Test_Group")
+
+    # change font size
+    elif event == "-SUBMIT_FONT_DC-" and validate_input(values["-FONT_INPUT_DC-"],"font_input"):
+        font_size = values["-FONT_INPUT_DC-"]
+        # update settings file with new font size
+        settings["font_size"] = font_size
+
+    # change font size
+    elif event == "-SUBMIT_FONT_GC-" and validate_input(values["-FONT_INPUT_GC-"],"font_input"):
+        font_size = values["-FONT_INPUT_GC-"]
+        # update settings file with new font size
+        settings["font_size"] = font_size
 
 # close the window as the program ends
 window.close()
