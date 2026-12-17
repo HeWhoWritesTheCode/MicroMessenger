@@ -1,3 +1,4 @@
+from json.decoder import JSONDecodeError
 import socket # needed for using sockets for networking
 import json # needed to convert dicts to json form
             # (this is useful since it can convert variables to their values in the json string)
@@ -5,9 +6,11 @@ import PySimpleGUI as sg # needed for the GUI; abbreviated for ease of use
 import threading # for listening for server notifications
 from PySimpleGUI.PySimpleGUI import pin
 from file_read_backwards import FileReadBackwards # needed to read the file backwards
-from time import sleep
+# from time import sleep
 'ASCII comment titles generated with https://patorjk.com/software/taag/#p=display&f=Mono+9&t=Functions&x=none&v=4&h=4&w=80&we=false using font "Mono 9"'
 
+# FOR WRITING TIMESTAMPS ONLY
+import time
 
 # IP of server and port for access
 HOST = "127.0.0.1"
@@ -17,7 +20,7 @@ id_token = "Test_User_1"
 run_listener = threading.Event()
 # to stop the listener at the end and close the socket
 stop_listener = threading.Event()
-font_size = 3
+font_size = 12
 
 
 # create/access the settings file in current directory
@@ -59,12 +62,18 @@ def send_request(data):
     sock.settimeout(10)
     # send the specified data as UTF-8 binary to the server
     sock.sendall(data.encode())
-    # try and receive data (if any)
+    # bytearray that will contain cumulative packet data
     return_data = bytearray()
     # reading loop
     while True:
         sg.Print("Trying to recv data...", do_not_reroute_stdout=True)
-        packet = sock.recv(1024)
+        try:
+            packet = sock.recv(1024)
+        except TimeoutError:
+            sg.Print("Attempting TimeoutError popup...", do_not_reroute_stdout=True)
+            sg.popup("Error: Connection to the server timed out. Make sure your connection to the internet is stable and try again.",font=(None,font_size))
+            sg.Print("TimeoutError popup created", do_not_reroute_stdout=True)
+            break # skip this failed read and go back to normal function
         sg.Print("Data received", do_not_reroute_stdout=True)
         # add packet received to data
         return_data.extend(packet)
@@ -75,7 +84,7 @@ def send_request(data):
             temp = json.loads(temp)
             sg.Print("Json converted.", do_not_reroute_stdout=True)
             break
-        except: # iterate and read again
+        except json.JSONDecodeError: # iterate and read again
             sg.Print("Packet unfinished.", do_not_reroute_stdout=True)
 
     # allow the listener to run
@@ -104,10 +113,10 @@ def validate_input(input_text, input_type):
     match input_type: # check which type of input is given
         case "message": # case for message inputs
             if isinstance(input_text,str) == False: # check for wrong type
-                sg.popup("Message input is invalid") # create a error popup
+                sg.popup("Error: The input given to send as a message is invalid. Messages must be fewer than 1000 characters and greater than 1 character in length.",font=(None,font_size)) # create a error popup
                 return False # return false to whatever called for validation
             if len(input_text) > 1000 or len(input_text) < 1: # len check
-                sg.popup("Message input is invalid") # create a error popup
+                sg.popup("Error: The input given to send as a message is invalid. Messages must be fewer than 1000 characters and greater than 1 character in length.",font=(None,font_size)) # create a error popup
                 return False # return false to whatever called for validation
             else:
                 return True # return true to whatever called for validation
@@ -156,11 +165,9 @@ def send_message(message, current_chat): # message to send + chat to send to
             # check that there is an error in the response
             if response["error"] != "None":
                 # produce a popup if there is an error
-                sg.popup(response["error"])
-            elif response["confirmation"] != True:
-                sg.popup("Messge failed to send. Connection err.")
+                sg.popup(response["error"],font=(None,font_size))
         except:
-            pass
+            sg.Print("Except block triggered in send_message()", do_not_reroute_stdout=True)
 
 
 # update a given chat (i.e receive a message)
@@ -179,7 +186,7 @@ def update_chat(chat_name):
                 # convert the dict_key to an int
                 latest_index = int(list(latest_index)[0])
     except:
-        sg.popup("Error: chat is invalid")
+        sg.popup("Error: Unable to access given chat. Either the chat does not exist or your account is not a member of this chat. Make sure you are logged into the correct account and you have not tampered with your app’s files.",font=(None,font_size))
         return None
 
     request = { # request JSON dict
@@ -206,7 +213,7 @@ def update_chat(chat_name):
     if response["error"] != "None":
         sg.Print("Error found in update response, attempting popup...", do_not_reroute_stdout=True)
         # produce a popup if there is an error
-        sg.popup(response["error"])
+        sg.popup(response["error"],font=(None,font_size))
     # proceed if there are no errors
     else:
         sg.Print("No error, continuing...", do_not_reroute_stdout=True)
@@ -231,6 +238,9 @@ def update_chat(chat_name):
                 # get the message payload array from the stack
                 stack_message = msg_stack.pop()
                 chat_file.write("\n" + stack_message)
+
+        with open("./TU1-TIME.txt", "a", encoding="utf-8") as timeFile:
+            timeFile.write("RECV: "+str(time.time())+"\n")
 
         update_chat_gui(latest_index, chat_name)
 
@@ -563,6 +573,10 @@ while True:
         # clear the input boxes
         window["-DIRECT_CHAT_INPUT-"].update(value="")
         window["-TEST_GROUP_INPUT-"].update(value="")
+
+        # write timestamp
+        with open("./TU1-TIME.txt", "a", encoding="utf-8") as timeFile:
+            timeFile.write("SEND: "+str(time.time())+"\n")
 
         # use values dict to get message and send the message
         send_message(values["-TEST_GROUP_INPUT-"],"Test_Group")
