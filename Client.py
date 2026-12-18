@@ -6,7 +6,7 @@ import PySimpleGUI as sg # needed for the GUI; abbreviated for ease of use
 import threading # for listening for server notifications
 from PySimpleGUI.PySimpleGUI import pin
 from file_read_backwards import FileReadBackwards # needed to read the file backwards
-# from time import sleep
+from time import sleep
 'ASCII comment titles generated with https://patorjk.com/software/taag/#p=display&f=Mono+9&t=Functions&x=none&v=4&h=4&w=80&we=false using font "Mono 9"'
 
 # FOR WRITING TIMESTAMPS ONLY
@@ -66,26 +66,19 @@ def send_request(data):
     return_data = bytearray()
     # reading loop
     while True:
-        sg.Print("Trying to recv data...", do_not_reroute_stdout=True)
         try:
             packet = sock.recv(1024)
         except TimeoutError:
-            sg.Print("Attempting TimeoutError popup...", do_not_reroute_stdout=True)
             sg.popup("Error: Connection to the server timed out. Make sure your connection to the internet is stable and try again.",font=(None,font_size))
-            sg.Print("TimeoutError popup created", do_not_reroute_stdout=True)
             break # skip this failed read and go back to normal function
-        sg.Print("Data received", do_not_reroute_stdout=True)
         # add packet received to data
         return_data.extend(packet)
-        sg.Print("Total data: " + return_data.decode(), do_not_reroute_stdout=True)
         try: # check if the data is complete by trying to convert json
             temp = return_data.decode()
-            sg.Print("Packet decoded", do_not_reroute_stdout=True)
             temp = json.loads(temp)
-            sg.Print("Json converted.", do_not_reroute_stdout=True)
             break
         except json.JSONDecodeError: # iterate and read again
-            sg.Print("Packet unfinished.", do_not_reroute_stdout=True)
+            pass
 
     # allow the listener to run
     run_listener.set()
@@ -167,7 +160,7 @@ def send_message(message, current_chat): # message to send + chat to send to
                 # produce a popup if there is an error
                 sg.popup(response["error"],font=(None,font_size))
         except:
-            sg.Print("Except block triggered in send_message()", do_not_reroute_stdout=True)
+            pass
 
 
 # update a given chat (i.e receive a message)
@@ -202,56 +195,40 @@ def update_chat(chat_name):
     # send the request
     request = json.dumps(request)
     # receive and decode the response
-    sg.Print("Attempting to send update request", do_not_reroute_stdout=True)
     response = send_request(request)
-    sg.Print("Update response received: " + str(response), do_not_reroute_stdout=True)
     response.decode()
-    sg.Print("Response decoded.", do_not_reroute_stdout=True)
     response = json.loads(response)
-    sg.Print("Response converted from json.", do_not_reroute_stdout=True)
     # check that there is an error in the response
     if response["error"] != "None":
-        sg.Print("Error found in update response, attempting popup...", do_not_reroute_stdout=True)
         # produce a popup if there is an error
         sg.popup(response["error"],font=(None,font_size))
     # proceed if there are no errors
     else:
-        sg.Print("No error, continuing...", do_not_reroute_stdout=True)
         # get all the messages from the data object
         messages = response["data"]
-        sg.Print("Messages extracted.", do_not_reroute_stdout=True)
 
         msg_stack = [] # stack for reversal
         # write to the chat history file
         with open(f"./Message_Histories/{chat_name}.jsonl", "a") as chat_file:
-            sg.Print("History file opened.", do_not_reroute_stdout=True)
             # iterate over all the messages
             for index, payload in messages.items():
-                sg.Print("Reading through messages...", do_not_reroute_stdout=True)
                 # construct the json object to append
                 message = json.dumps({index:payload})
-                sg.Print("Message formatted.", do_not_reroute_stdout=True)
                 msg_stack.append(message) # add messages to the stack
-                sg.Print("Written " + message + " to stack.", do_not_reroute_stdout=True)
             # iterate through stack and write messages to file
             for i in range(len(msg_stack)):
                 # get the message payload array from the stack
                 stack_message = msg_stack.pop()
                 chat_file.write("\n" + stack_message)
 
-        with open("./TU1-TIME.txt", "a", encoding="utf-8") as timeFile:
-            timeFile.write("RECV: "+str(time.time())+"\n")
-
         update_chat_gui(latest_index, chat_name)
 
 
 # the function for the thread that will continuously listen for new notifications from the server
 def notification_listener():
-    print("Listener running...")
     while True:
         # end the listener when the program ends
         if stop_listener.is_set():
-            print("Listener broken off.")
             break
         # wait until flag says that the listener can run
         run_listener.wait()
@@ -260,11 +237,8 @@ def notification_listener():
         try:
             # accept data
             data = sock.recv(2024)
-            print(f"Received data:{json.loads(data.decode())}")
             # extract chat_name from json
             chat_name = json.loads(data.decode())["header"]["chat_name"]
-            print("Chat name extracted: " + chat_name)
-            print("Triggering update chat function")
             # use the notificaiton to update the chat
             update_chat(chat_name)
         except:
@@ -273,38 +247,27 @@ def notification_listener():
 
 
 def update_chat_gui(latest_index, chat_name):
-    sg.Print("The gui update function has run...", do_not_reroute_stdout=True)
     msg_stack = [] # stack for reversal
     # read the correct chat history file backwards
     with FileReadBackwards(f"./Message_Histories/{chat_name}.jsonl", encoding="utf-8") as file_backwards:
-        sg.Print("File opened...", do_not_reroute_stdout=True)
         # read data from the file only once and assign to a variable for re-use
         for line in file_backwards:
-            sg.Print("Iterating through file...", do_not_reroute_stdout=True)
             # convert the dict key type to get an int
             try:
                 index = int(list(json.loads(line).keys())[0])
             except:
                 pass
-            sg.Print("Set an index for a message.", do_not_reroute_stdout=True)
             if index > latest_index:
                 try:
-                    sg.Print("Attempting to get payload from the message...", do_not_reroute_stdout=True)
                     # extract the array from the message json & append
                     msg_stack.append(json.loads(line)[str(index)])
-                    sg.Print("Successfully read the message.", do_not_reroute_stdout=True)
                 except:
-                    sg.Print("Failed to read the message.", do_not_reroute_stdout=True)
                     break # blank line read, so just ignore and stop reading
         for i in range(len(msg_stack)):
-            sg.Print("Attempting to output the messages...", do_not_reroute_stdout=True)
             # get the message payload array from the stack
             text = msg_stack.pop()
-            sg.Print("Message retrieved from stack.", do_not_reroute_stdout=True)
             text = text[0] + ">> " + text[1] # format the message
-            sg.Print("Message text formatted", do_not_reroute_stdout=True)
             window[f"-OUT_{chat_name}-"].update(text + "\n", append=True)
-            sg.Print("Message output!", do_not_reroute_stdout=True)
 
 # Shift + Enter to add newline
 def input_newline(event):
@@ -554,7 +517,6 @@ while True:
     # check the window for any 'events' and assign them to variables
     # continuous reading keeps the window open
     event, values = window.Read()
-    sg.Print(font_size)
 
     # block to do things based on events
     if event == sg.WIN_CLOSED:
@@ -573,10 +535,6 @@ while True:
         # clear the input boxes
         window["-DIRECT_CHAT_INPUT-"].update(value="")
         window["-TEST_GROUP_INPUT-"].update(value="")
-
-        # write timestamp
-        with open("./TU1-TIME.txt", "a", encoding="utf-8") as timeFile:
-            timeFile.write("SEND: "+str(time.time())+"\n")
 
         # use values dict to get message and send the message
         send_message(values["-TEST_GROUP_INPUT-"],"Test_Group")

@@ -50,16 +50,12 @@ def handle_request(conn, address):
             data.extend(packet)
             try: # check if the data is complete by trying to convert json
                 temp = data.decode()
-                print("["+id_token+" HANDLER]: Packet decoded.")
                 temp = json.loads(temp)
-                print("["+id_token+" HANDLER]:Json converted.")
                 break
             except: # iterate and read again
-                print("["+id_token+" HANDLER]:Packet unfinished")
-
+                pass
         # terminate if connection dropped
         if conn_dropped == True:
-            print("["+id_token+" HANDLER]:Connection dropped, attempting to kill thread...")
             notification_stop.set()
             break
 
@@ -105,7 +101,6 @@ def handle_request(conn, address):
 
 # notification handler thread
 def handle_notification(conn, thread_queue, id_token, notification_stop, notification_unpause):
-    print("["+id_token+" NOTIFICATION]:Thread is checking for notifications...")
     while True:
         # wait for the pause condition to be allowed
         notification_unpause.wait()
@@ -125,12 +120,8 @@ def handle_notification(conn, thread_queue, id_token, notification_stop, notific
                         "notification":"chat_updated"}
                     }
             )
-            print("["+id_token+" NOTIFICATION]:Notification json created")
-            print("["+id_token+" NOTIFICATION]:Attempting to send the notification...")
-            print("["+id_token+" NOTIFICATION]:Attempting to send to IP: " + conn.getpeername()[0])
             # send the notification
             conn.sendall(notification.encode())
-            print("["+id_token+" NOTIFICATION]:Notification sent")
         except:
             pass
 
@@ -193,10 +184,6 @@ def send_message(message, chat_name, id_token, notification_unpause):
             # which will be the index
             latest_index = json.loads(file_data).keys()
 
-    # write timestamp
-    with open("./SERVER-TIME.txt", "a", encoding="utf-8") as timeFile:
-        timeFile.write("RECV: "+str(time.time())+"\n")
-
     # calculate the new_index by incrementing
     # the error here is superficial, the code is actually good
     new_index = int(list(latest_index)[0]) + 1
@@ -224,36 +211,24 @@ def send_message(message, chat_name, id_token, notification_unpause):
 
 # send update notification to all users in a chat
 def chat_update_notification(chat_name, id_token):
-    print("["+id_token+" HANDLER]:Attempting to send chat update notification...")
     # get usernames of all members of the chat
     members = database_request(f"SELECT username FROM memberships WHERE chat_name = '{chat_name}';")
     # iterate through each of the json obects that corresponds to a username
     for user in members:
-        print("["+id_token+" HANDLER]:Extracting username of a member...")
         # get the username out of the json object, decode to string
         username = user["username"].decode()
-        print("["+id_token+" HANDLER]:Username - " + username)
         # for this user, fetch the IP address and id token
         user_id = database_request(f"SELECT id_token FROM users WHERE username = '{username}';")[0]["id_token"].decode()
         try:
-            print("["+id_token+" HANDLER]:Attempting to put notification in queue...")
             # get the queue of the thread that handles the client which needs a notification
             thread_queue = notification_queues[user_id]
             # put a flag in the queue
             thread_queue.put(chat_name)
-            print("["+id_token+" HANDLER]:Notification successfully placed in queue.")
         except:
-            print("["+id_token+" HANDLER]:Failed to put notification in queue.")
             pass
-    print("["+id_token+" HANDLER]:Chat update thread closing...")
 
 
 def receive_message(latest_index, chat_name, id_token):
-
-    # write timestamp
-    with open("./SERVER-TIME.txt", "a", encoding="utf-8") as timeFile:
-        timeFile.write("SEND: "+str(time.time())+"\n")
-
     # check for errors
     if database_request(f"SELECT id_token FROM users WHERE id_token = '{id_token}';") == ():
         # send json back with error message
@@ -281,11 +256,9 @@ def receive_message(latest_index, chat_name, id_token):
     with FileReadBackwards(f".{history_file_path}", encoding="utf-8") as file_backwards:
         # read data from the file only once and assign to a variable for re-use
         for line in file_backwards:
-            print("["+id_token+" HANDLER]:The value read is: " + line)
             try:
                 message = json.loads(line)
             except:
-                print("["+id_token+" HANDLER]:Failed to read a message to send back: " + line) # log
                 break
             # get the index of the message read and compare it to latest_index
             if int(list(message.keys())[0]) > int(latest_index):
@@ -293,10 +266,8 @@ def receive_message(latest_index, chat_name, id_token):
                 # add message to data section
                 response["data"].update(message)
             else:
-                print("["+id_token+" HANDLER]:Passed latest index: " + str(list(message.keys())[0]))
                 # if latest index is reached, stop reading
                 break
-    print("["+id_token+" HANDLER]:The message response to be sent to the client is:", response)
     # send the messages back to the client
     return json.dumps(response).encode()
 
